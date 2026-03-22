@@ -1,0 +1,87 @@
+{% extends "base.html" %}
+
+{% block title %}Adaylar | İşe Alım Asistanı{% endblock %}
+
+{% block content %}
+    <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
+        <div>
+            <h1 class="h3 mb-1">Adaylar</h1>
+            {% if job %}
+                <div class="text-muted">İş: <strong>{{ job.title }}</strong></div>
+            {% endif %}
+        </div>
+        <a href="{{ url_for('jobs') }}" class="btn btn-outline-secondary">İş İlanlarına Dön</a>
+    </div>
+
+    <div class="card page-card mb-4">
+        <div class="card-body">
+            <form method="GET" action="{{ url_for('candidates_for_job', job_id=job.id) }}">
+                <div class="row g-2 align-items-end">
+                    <div class="col-md-9">
+                        <label class="form-label mb-1">Filtre kriteri</label>
+                        <input
+                            type="text"
+                            name="q"
+                            class="form-control"
+                            placeholder="örn: Python, SQL, AI"
+                            value="{{ request.args.get('q', '') }}"
+                        />
+                    </div>
+                    <div class="col-md-3 d-grid">
+                        <button class="btn btn-primary" type="submit">Filtrele</button>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    {% if candidates and candidates|length > 0 %}
+        <div class="row g-3">
+            {% for c in candidates %}
+                <div class="col-md-6 col-lg-4">
+                    <div class="card page-card h-100">
+                        <div class="card-body d-flex flex-column">
+                            <div class="d-flex justify-content-between align-items-start gap-2">
+                                <div>
+                                    <div class="fw-bold">{{ c.email }}</div>
+                                    <div class="text-muted small">Kullanıcı ID: {{ c.user_id }}</div>
+                                </div>
+                            </div>
+
+                            <div class="mt-3">
+                                <div class="small text-muted mb-1">Skorlar</div>
+                                <div>CV Skoru: <span class="fw-bold">{{ c.cv_score }}</span></div>
+                                <div>Video Skoru: <span class="fw-bold">{{ c.video_score }}</span></div>
+                                <div>Final Skor: <span class="fw-bold">{{ c.final_score }}</span></div>
+                            </div>
+
+                            <div class="mt-3">
+                                <div class="small text-muted mb-1">Açıklama</div>
+                                <div class="text-pre">{{ c.explanation }}</div>
+                            </div>
+
+                            <div class="mt-3">
+                                <div class="small text-muted mb-1">Beceri Eşleşmesi</div>
+                                <div><strong>Eşleşen:</strong> {{ c.matched_skills|join(', ') if c.matched_skills else '—' }}</div>
+                                <div style="margin-top: 6px;"><strong>Eksik:</strong> {{ c.missing_skills|join(', ') if c.missing_skills else '—' }}</div>
+                            </div>
+
+                            <div class="mt-auto pt-3">
+                                <a href="{{ url_for('candidate_detail', user_id=c.user_id) }}" class="btn btn-primary w-100">Detay Gör</a>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            {% endfor %}
+        </div>
+    {% else %}
+        <div class="alert alert-secondary" role="alert">
+            {% if request.args.get('q', '') %}
+                Filtreye uyan aday bulunamadı.
+            {% else %}
+                Bu iş ilanı için aday bulunamadı.
+            {% endif %}
+        </div>
+    {% endif %}
+{% endblock %}
+

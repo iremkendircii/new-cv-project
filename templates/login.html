@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+
+{% block title %}Giriş Yap | İşe Alım Asistanı{% endblock %}
+
+{% block content %}
+    <div class="row justify-content-center">
+        <div class="col-md-6">
+            <div class="card page-card">
+                <div class="card-body">
+                    <h2 class="mb-3">Giriş Yap</h2>
+
+                    {% if error %}
+                        <div class="alert alert-danger" role="alert">
+                            {{ error }}
+                        </div>
+                    {% endif %}
+
+                    <form action="{{ url_for('login') }}" method="POST">
+                        <div class="mb-3">
+                            <label for="email" class="form-label">E-posta</label>
+                            <input type="email" name="email" id="email" class="form-control" required value="{{ email or '' }}">
+                        </div>
+
+                        <div class="mb-3">
+                            <label for="password" class="form-label">Şifre</label>
+                            <input type="password" name="password" id="password" class="form-control" required>
+                        </div>
+
+                        <button type="submit" class="btn btn-primary w-100">Giriş Yap</button>
+                    </form>
+
+                    <div class="mt-3 d-flex justify-content-between">
+                        <a href="{{ url_for('register') }}">Kayıt Ol</a>
+                        <a href="{{ url_for('home') }}">Ana Sayfa</a>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+{% endblock %}
+

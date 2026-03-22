@@ -1,0 +1,7 @@
+We are looking for a Data Analyst to analyze and interpret complex data.
+
+Requirements: - Strong knowledge of SQL - Experience with Python or R -
+Data visualization skills (Tableau, Power BI) - Analytical thinking
+
+Responsibilities: - Analyze datasets - Create reports and dashboards -
+Provide business insights

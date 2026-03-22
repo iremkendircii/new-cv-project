@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+
+{% block title %}Mülakat Videosu | Yükle{% endblock %}
+
+{% block content %}
+    <div class="row justify-content-center">
+        <div class="col-md-8">
+            <div class="card page-card">
+                <div class="card-body">
+                    <h2 class="mb-3">Mülakat Videosu Yükle</h2>
+
+                    <form id="uploadForm" action="{{ url_for('analyze_video') }}" method="POST" enctype="multipart/form-data">
+                        <div class="mb-3">
+                            <label class="form-label" for="video">Video Dosyası</label>
+                            <input type="file" name="video" id="video" accept="video/*" class="form-control" required>
+                        </div>
+                        <button type="submit" class="btn btn-success w-100">Yükle</button>
+                    </form>
+
+                    <div id="loadingSpinner" style="display:none; margin-top: 20px;" class="text-center">
+                        <div class="spinner-border text-success" role="status" aria-label="Yükleniyor"></div>
+                    </div>
+                    <p id="loadingMessage" style="display:none; margin-top: 10px;" class="text-center text-muted">
+                        İşleniyor, lütfen bekleyin...
+                    </p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const form = document.getElementById('uploadForm');
+        form.addEventListener('submit', function(event) {
+            document.getElementById('loadingSpinner').style.display = 'block';
+            document.getElementById('loadingMessage').style.display = 'block';
+            form.querySelector('button').disabled = true;
+        });
+    </script>
+{% endblock %}

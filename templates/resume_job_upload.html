@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+
+{% block title %}CV ve İş Tanımı | Analiz{% endblock %}
+
+{% block content %}
+    <div class="row justify-content-center">
+        <div class="col-md-8">
+            <div class="card page-card">
+                <div class="card-body">
+                    <h2 class="mb-3">Özgeçmiş ve İş Tanımı Yükle</h2>
+
+                    <form id="uploadForm" action="{{ url_for('analyze_resume_job') }}" method="post" enctype="multipart/form-data">
+                        <div class="mb-3">
+                            <label for="resume" class="form-label">Özgeçmiş Yükle</label>
+                            <input type="file" name="resume" id="resume" class="form-control" required>
+                        </div>
+
+                        <div class="mb-3">
+                            <label for="job_description" class="form-label">İş Tanımı Yükle</label>
+                            <input type="file" name="job_description" id="job_description" class="form-control" required>
+                        </div>
+
+                        <button type="submit" class="btn btn-primary w-100">Analiz Et</button>
+                    </form>
+
+                    <div id="loadingSpinner" style="display:none; margin-top: 20px;" class="text-center">
+                        <div class="spinner-border text-primary" role="status" aria-label="Yükleniyor"></div>
+                    </div>
+                    <p id="loadingMessage" style="display:none; margin-top: 10px;" class="text-center text-muted">
+                        İşleniyor, lütfen bekleyin...
+                    </p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const form = document.getElementById('uploadForm');
+        form.addEventListener('submit', function(event) {
+            document.getElementById('loadingSpinner').style.display = 'block';
+            document.getElementById('loadingMessage').style.display = 'block';
+            form.querySelector('button').disabled = true;
+        });
+    </script>
+{% endblock %}

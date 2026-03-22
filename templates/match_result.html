@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+
+{% block title %}Eşleşme Sonucu{% endblock %}
+
+{% block content %}
+    <div class="row justify-content-center">
+        <div class="col-md-8">
+            <div class="card page-card">
+                <div class="card-body">
+                    <h2 class="mb-3">Özgeçmiş ve İş Tanımı Eşleşme Sonucu</h2>
+
+                    {% set cv_skill = match_score.skill_match if match_score is mapping else None %}
+                    {% set exp_ok = match_score.experience_match if match_score is mapping else None %}
+                    {% set edu_ok = match_score.education_match if match_score is mapping else None %}
+                    {% set total = match_score.total_match_score if match_score is mapping else None %}
+
+                    {% set skill_ok = (cv_skill is not none and cv_skill >= 60) %}
+                    {% set exp_ok_bool = (exp_ok is not none and exp_ok) %}
+                    {% set edu_ok_bool = (edu_ok is not none and edu_ok) %}
+
+                    <div class="alert alert-primary mb-4" role="alert">
+                        <div><strong>Beceri Uyum Oranı:</strong> {% if cv_skill is not none %}{{ cv_skill }}%{% else %}—{% endif %}</div>
+                        <div class="mt-1"><strong>Deneyim:</strong> {% if exp_ok is not none %}{% if exp_ok_bool %}Uygun{% else %}Uygun Değil{% endif %}{% else %}—{% endif %}</div>
+                        <div class="mt-1"><strong>Eğitim:</strong> {% if edu_ok is not none %}{% if edu_ok_bool %}Uygun{% else %}Uygun Değil{% endif %}{% else %}—{% endif %}</div>
+                        <div class="mt-1"><strong>Toplam Skor:</strong> {% if total is not none %}{{ total }}%{% else %}—{% endif %}</div>
+                    </div>
+
+                    <div class="card mb-4" style="border-color: rgba(0,0,0,.08);">
+                        <div class="card-body">
+                            <h5 class="card-title mb-2">Kısa Açıklama</h5>
+                            <p class="mb-0">
+                                {% if exp_ok_bool and skill_ok and edu_ok_bool %}
+                                    Adayın deneyimi uygun, teknik becerileri güçlü ve eğitim gereksinimleri karşılanıyor.
+                                {% elif exp_ok_bool and not skill_ok %}
+                                    Adayın deneyimi uygun ancak teknik becerileri eksik.
+                                {% elif not exp_ok_bool and skill_ok %}
+                                    Teknik beceriler güçlü; ancak deneyim gereksinimini karşılamıyor.
+                                {% elif edu_ok_bool is false and exp_ok_bool is false %}
+                                    Hem deneyim hem eğitim açısından kısmi uyum var; adayın eksik alanlarını gözden geçirin.
+                                {% else %}
+                                    Uyum kısmi görünüyor; beceri/deneyim/eğitim kırılımlarına bakarak karar verin.
+                                {% endif %}
+                            </p>
+                        </div>
+                    </div>
+
+                    <div class="d-flex gap-2 flex-wrap">
+                        <a href="{{ url_for('upload_resume_job_page') }}" class="btn btn-primary">Bir Başka Analiz Yap</a>
+                        <a href="{{ url_for('home') }}" class="btn btn-outline-secondary">Ana Sayfa</a>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+{% endblock %}

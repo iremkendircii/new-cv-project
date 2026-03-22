@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+
+{% block title %}Aday Profili | İşe Alım Asistanı{% endblock %}
+
+{% block content %}
+    <div class="row justify-content-center">
+        <div class="col-lg-10">
+            <div class="d-flex align-items-start justify-content-between flex-wrap gap-2 mb-3">
+                <div>
+                    <h1 class="h3 mb-1">Aday Profili</h1>
+                    <div class="text-muted">Email: <strong>{{ user_email }}</strong></div>
+                </div>
+                <a href="{{ url_for('jobs') }}" class="btn btn-outline-secondary">İş İlanlarına Dön</a>
+            </div>
+
+            <div class="row g-3">
+                <div class="col-lg-7">
+                    <div class="card page-card h-100">
+                        <div class="card-body">
+                            <h3 class="h5 mb-3">CV</h3>
+                            <div class="p-3 bg-light border rounded text-pre">
+                                {{ cv_text if cv_text else "—" }}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="col-lg-5">
+                    <div class="card page-card h-100">
+                        <div class="card-body">
+                            <h3 class="h5 mb-3">Skorlar</h3>
+                            <div class="alert alert-primary mb-3">
+                                <div><strong>CV Eşleşme Skoru:</strong> {{ match_score if match_score is not none else '—' }}</div>
+                            </div>
+                            <div class="alert alert-secondary mb-0">
+                                <div><strong>Video Skoru:</strong> {{ video_score if video_score is not none else 0 }}</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="col-12">
+                    <div class="card page-card">
+                        <div class="card-body">
+                            <h3 class="h5 mb-3">Video Analizi</h3>
+
+                            <h4 class="h6 mb-2">Özet</h4>
+                            <div class="p-3 bg-light border rounded mb-3">
+                                {{ summary if summary else "Video özeti yok." }}
+                            </div>
+
+                            <details>
+                                <summary class="fw-bold">Transkript (gizle/göster)</summary>
+                                <div class="mt-3 p-3 bg-light border rounded text-pre">
+                                    {{ transcript if transcript else "Video transkripti yok." }}
+                                </div>
+                            </details>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+{% endblock %}
+

@@ -1,0 +1,9 @@
+We are hiring a Frontend Developer with experience in modern web
+technologies.
+
+Requirements: - Strong knowledge of HTML, CSS, JavaScript - Experience
+with React or Vue.js - Understanding of responsive design - Familiarity
+with REST APIs
+
+Responsibilities: - Build user interfaces - Improve UI/UX - Collaborate
+with backend developers

@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+
+{% block title %}Kayıt Ol | İşe Alım Asistanı{% endblock %}
+
+{% block content %}
+    <div class="row justify-content-center">
+        <div class="col-md-6">
+            <div class="card page-card">
+                <div class="card-body">
+                    <h2 class="mb-3">Kayıt Ol</h2>
+
+                    {% if error %}
+                        <div class="alert alert-danger" role="alert">
+                            {{ error }}
+                        </div>
+                    {% endif %}
+
+                    <form action="{{ url_for('register') }}" method="POST">
+                        <div class="mb-3">
+                            <label for="email" class="form-label">E-posta</label>
+                            <input type="email" name="email" id="email" class="form-control" required value="{{ email or '' }}">
+                        </div>
+
+                        <div class="mb-3">
+                            <label for="password" class="form-label">Şifre</label>
+                            <input type="password" name="password" id="password" class="form-control" required>
+                        </div>
+
+                        <div class="mb-3">
+                            <label for="role" class="form-label">Rol</label>
+                            <select name="role" id="role" class="form-select" required>
+                                <option value="job_seeker" {% if (role or 'job_seeker') == 'job_seeker' %}selected{% endif %}>İş Arayan</option>
+                                <option value="employer" {% if (role or 'job_seeker') == 'employer' %}selected{% endif %}>İşveren</option>
+                            </select>
+                        </div>
+
+                        <button type="submit" class="btn btn-primary w-100">Kayıt Ol</button>
+                    </form>
+
+                    <div class="mt-3 d-flex justify-content-between">
+                        <a href="{{ url_for('login') }}">Giriş Yap</a>
+                        <a href="{{ url_for('home') }}">Ana Sayfa</a>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+{% endblock %}
+

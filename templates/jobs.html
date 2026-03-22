@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+
+{% block title %}İş İlanları{% endblock %}
+
+{% block content %}
+    <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
+        <h1 class="h3 mb-0">İş İlanları</h1>
+        {% if current_user.is_authenticated and current_user.role == 'employer' %}
+            <a href="{{ url_for('create_job') }}" class="btn btn-primary">İş Oluştur</a>
+        {% endif %}
+    </div>
+
+    {% if jobs and jobs|length > 0 %}
+        <div class="row g-3">
+            {% for job in jobs %}
+                <div class="col-md-6 col-lg-4">
+                    <div class="card page-card h-100">
+                        <div class="card-body d-flex flex-column">
+                            <h5 class="card-title">{{ job.title }}</h5>
+                            <div class="text-pre text-muted mt-2" style="white-space: pre-wrap; max-height: 160px; overflow: auto;">
+                                {{ job.description }}
+                            </div>
+
+                            <div class="mt-auto d-flex gap-2 flex-wrap" style="margin-top: 16px;">
+                                {% if current_user.is_authenticated and current_user.role == 'job_seeker' %}
+                                    <form method="POST" action="{{ url_for('apply_to_job', job_id=job.id) }}" style="margin: 0;">
+                                        <button type="submit" class="btn btn-success w-100">Başvur</button>
+                                    </form>
+                                {% endif %}
+
+                                {% if current_user.is_authenticated and current_user.role == 'employer' %}
+                                    <a href="{{ url_for('candidates_for_job', job_id=job.id) }}" class="btn btn-outline-primary w-100">Adayları Gör</a>
+                                {% endif %}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            {% endfor %}
+        </div>
+    {% else %}
+        <div class="alert alert-secondary" role="alert">
+            Henüz iş ilanı yok.
+        </div>
+    {% endif %}
+{% endblock %}
+
