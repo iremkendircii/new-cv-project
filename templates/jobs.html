@@ -29,7 +29,8 @@
                                 {% endif %}
 
                                 {% if current_user.is_authenticated and current_user.role == 'employer' %}
-                                    <a href="{{ url_for('candidates_for_job', job_id=job.id) }}" class="btn btn-outline-primary w-100">Adayları Gör</a>
+                                    <a href="{{ url_for('job_applications', job_id=job.id) }}" class="btn btn-primary w-100">Başvuruları Gör</a>
+                                    <a href="{{ url_for('candidates_for_job', job_id=job.id) }}" class="btn btn-outline-primary w-100">Aday Sıralaması</a>
                                 {% endif %}
                             </div>
                         </div>

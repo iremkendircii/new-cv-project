@@ -25,19 +25,96 @@
                         </details>
 
                         <div class="mb-3">
-                            <h4 class="mb-2">Özellikler</h4>
-                            {% if response.traits and response.traits is mapping %}
-                                <ul class="list-group">
-                                    {% for k, v in response.traits.items() %}
-                                        <li class="list-group-item d-flex justify-content-between align-items-center">
-                                            <span>{{ k }}</span>
-                                            <span class="badge text-bg-primary">{{ v }}</span>
-                                        </li>
-                                    {% endfor %}
-                                </ul>
-                            {% else %}
-                                <p class="text-muted">Özellik bilgisi bulunamadı.</p>
-                            {% endif %}
+                            <h4 class="mb-2">Skorlar ve Değerlendirme</h4>
+
+                            {% set overall = response.overall_score if response.overall_score is defined else response.score %}
+                            {% if overall is none %}{% set overall = 0 %}{% endif %}
+
+                            <div class="mb-3">
+                                <div class="d-flex justify-content-between align-items-center mb-1">
+                                    <div class="fw-bold">Genel Skor</div>
+                                    <div class="text-muted">{{ overall }} / 100</div>
+                                </div>
+                                <div class="progress" role="progressbar" aria-label="Genel Skor">
+                                    <div class="progress-bar bg-primary" style="width: {{ overall }}%;">{{ overall }}%</div>
+                                </div>
+                            </div>
+
+                            <div class="mb-3">
+                                <div class="d-flex justify-content-between align-items-center mb-1">
+                                    <div class="fw-bold">İletişim</div>
+                                    <div class="text-muted">{{ response.communication_score if response.communication_score is defined else 0 }} / 100</div>
+                                </div>
+                                <div class="progress">
+                                    <div class="progress-bar bg-success" style="width: {{ response.communication_score if response.communication_score is defined else 0 }}%;">
+                                        {{ response.communication_score if response.communication_score is defined else 0 }}%
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="mb-3">
+                                <div class="d-flex justify-content-between align-items-center mb-1">
+                                    <div class="fw-bold">Güven</div>
+                                    <div class="text-muted">{{ response.confidence_score if response.confidence_score is defined else 0 }} / 100</div>
+                                </div>
+                                <div class="progress">
+                                    <div class="progress-bar bg-info" style="width: {{ response.confidence_score if response.confidence_score is defined else 0 }}%;">
+                                        {{ response.confidence_score if response.confidence_score is defined else 0 }}%
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="mb-3">
+                                <div class="d-flex justify-content-between align-items-center mb-1">
+                                    <div class="fw-bold">Teknik Derinlik</div>
+                                    <div class="text-muted">{{ response.technical_score if response.technical_score is defined else 0 }} / 100</div>
+                                </div>
+                                <div class="progress">
+                                    <div class="progress-bar bg-warning" style="width: {{ response.technical_score if response.technical_score is defined else 0 }}%;">
+                                        {{ response.technical_score if response.technical_score is defined else 0 }}%
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="alert alert-secondary">
+                                <div class="fw-bold">İngilizce Seviyesi</div>
+                                <div class="mt-1">{{ response.english_level if response.english_level is defined else "—" }}</div>
+                            </div>
+                        </div>
+
+                        <div class="row g-3 mb-4">
+                            <div class="col-md-6">
+                                <div class="card page-card h-100">
+                                    <div class="card-body">
+                                        <h5 class="card-title">Güçlü Yönler</h5>
+                                        {% if response.strengths and response.strengths|length > 0 %}
+                                            <ul class="mb-0">
+                                                                    {% for s in response.strengths %}
+                                                    <li>{{ s }}</li>
+                                                {% endfor %}
+                                            </ul>
+                                        {% else %}
+                                            <p class="text-muted mb-0">—</p>
+                                        {% endif %}
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="col-md-6">
+                                <div class="card page-card h-100">
+                                    <div class="card-body">
+                                        <h5 class="card-title">Geliştirilmesi Gerekenler</h5>
+                                        {% if response.weaknesses and response.weaknesses|length > 0 %}
+                                            <ul class="mb-0">
+                                                {% for w in response.weaknesses %}
+                                                    <li>{{ w }}</li>
+                                                {% endfor %}
+                                            </ul>
+                                        {% else %}
+                                            <p class="text-muted mb-0">—</p>
+                                        {% endif %}
+                                    </div>
+                                </div>
+                            </div>
                         </div>
                     {% else %}
                         <p class="text-muted mb-0">Analiz verisi bulunamadı.</p>

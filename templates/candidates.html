@@ -16,19 +16,19 @@
     <div class="card page-card mb-4">
         <div class="card-body">
             <form method="GET" action="{{ url_for('candidates_for_job', job_id=job.id) }}">
-                <div class="row g-2 align-items-end">
-                    <div class="col-md-9">
+                <div class="row g-2 align-items-center">
+                    <div class="col-md-8">
                         <label class="form-label mb-1">Filtre kriteri</label>
                         <input
                             type="text"
-                            name="q"
+                            name="filter"
                             class="form-control"
                             placeholder="örn: Python, SQL, AI"
-                            value="{{ request.args.get('q', '') }}"
-                        />
+                            value="{{ filter_query or '' }}"
+                        >
                     </div>
-                    <div class="col-md-3 d-grid">
-                        <button class="btn btn-primary" type="submit">Filtrele</button>
+                    <div class="col-md-4 d-grid">
+                        <button type="submit" class="btn btn-primary mt-4">Filtrele</button>
                     </div>
                 </div>
             </form>
@@ -67,7 +67,7 @@
                             </div>
 
                             <div class="mt-auto pt-3">
-                                <a href="{{ url_for('candidate_detail', user_id=c.user_id) }}" class="btn btn-primary w-100">Detay Gör</a>
+                                <a href="{{ url_for('profile', user_id=c.user_id) }}" class="btn btn-primary w-100">Profili Gör</a>
                             </div>
                         </div>
                     </div>
@@ -76,8 +76,8 @@
         </div>
     {% else %}
         <div class="alert alert-secondary" role="alert">
-            {% if request.args.get('q', '') %}
-                Filtreye uyan aday bulunamadı.
+            {% if filter_query %}
+                Filtreye uygun aday bulunamadı.
             {% else %}
                 Bu iş ilanı için aday bulunamadı.
             {% endif %}

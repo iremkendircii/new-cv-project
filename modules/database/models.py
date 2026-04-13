@@ -29,6 +29,8 @@ class Application(Base):
     job_id: Mapped[int] = mapped_column(Integer, ForeignKey("jobs.id"), nullable=False, index=True)
     resume_text: Mapped[str] = mapped_column(Text, nullable=False)
     match_score: Mapped[float] = mapped_column(Float, nullable=True)
+    interview_score: Mapped[float] = mapped_column(Float, nullable=True)
+    overall_score: Mapped[float] = mapped_column(Float, nullable=True)
 
 
 class InterviewResult(Base):
@@ -39,4 +41,10 @@ class InterviewResult(Base):
     transcript: Mapped[str] = mapped_column(Text, nullable=False)
     summary: Mapped[str] = mapped_column(Text, nullable=False)
     score: Mapped[float] = mapped_column(Float, nullable=True)
+    communication_score: Mapped[float] = mapped_column(Float, nullable=True)
+    confidence_score: Mapped[float] = mapped_column(Float, nullable=True)
+    technical_score: Mapped[float] = mapped_column(Float, nullable=True)
+    english_level: Mapped[str] = mapped_column(String(3), nullable=True)  # A1-A? -> "B2", "C1"...
+    strengths: Mapped[str] = mapped_column(Text, nullable=True)  # JSON string or newline text
+    weaknesses: Mapped[str] = mapped_column(Text, nullable=True)  # JSON string or newline text
 

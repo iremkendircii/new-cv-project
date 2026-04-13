@@ -2,6 +2,9 @@ import os
 import logging
 from flask import Flask, request, jsonify, render_template, redirect, url_for, flash
 import tempfile
+from dotenv import load_dotenv
+import re
+import json
 from flask_login import (
     LoginManager,
     UserMixin,
@@ -23,9 +26,170 @@ from modules.database.models import Job as JobModel
 from modules.database.models import User as UserModel
 from modules.database.models import InterviewResult as InterviewResultModel
 
+
+CV_JOB_TITLE = "__CV__"  # Kullanıcının CV'sini ayrı bir kayıtta tutmak için sabit job adı
+
+
+def get_or_create_cv_job(db):
+    """
+    CV depolama için tek bir Job kaydı kullanır (job uygulamasıyla karışmasın diye).
+    Modülleri değiştirmeden mevcut Job/Application tablolarını güvenli şekilde kullanır.
+    """
+    cv_job = db.query(JobModel).filter(JobModel.title == CV_JOB_TITLE).first()
+    if cv_job is None:
+        cv_job = JobModel(title=CV_JOB_TITLE, description="CV depolama alanı")
+        db.add(cv_job)
+        db.flush()
+    return cv_job
+
+
+def enrich_interview(transcript: str) -> dict:
+    """
+    VideoProcessor'dan gelen transkripti alıp işveren için daha açıklanabilir bir
+    skorlama seti üretir.
+
+    Not: Bu aşamada modüller değişmez; yalnızca route katmanında ek hesaplama yapılır.
+    """
+    text = (transcript or "").strip()
+    if not text:
+        return {
+            "communication_score": 0.0,
+            "confidence_score": 0.0,
+            "technical_score": 0.0,
+            "english_level": "—",
+            "strengths": [],
+            "weaknesses": ["Transkript bulunamadı."],
+            "overall_score": 0.0,
+        }
+
+    # Basit ölçümler
+    words = re.findall(r"[A-Za-z']+", text)
+    lower_words = [w.lower() for w in words]
+    sentences = re.split(r"[.!?]+", text)
+    sentences = [s.strip() for s in sentences if s.strip()]
+
+    word_count = max(1, len(words))
+    sentence_count = max(1, len(sentences))
+
+    avg_sentence_len = word_count / sentence_count
+    long_words = [w for w in lower_words if len(w) >= 7]
+    long_word_ratio = len(long_words) / word_count
+    unique_ratio = len(set(lower_words)) / word_count
+
+    # Belirsizlik ifadeleri (güven)
+    uncertainty_markers = [
+        "maybe",
+        "i think",
+        "probably",
+        "sort of",
+        "kind of",
+        "maybe",
+        "might",
+        "perhaps",
+        "um",
+        "uh",
+        "you know",
+    ]
+    lower_text = text.lower()
+    uncertainty_hits = sum(1 for m in uncertainty_markers if m in lower_text)
+
+    uncertainty_penalty = min(40.0, uncertainty_hits * 6.0)
+    confidence_score = max(0.0, 70.0 - uncertainty_penalty + min(20.0, avg_sentence_len * 2.0))
+
+    # İletişim (anlaşılırlık): cümle uzunluğu + noktalama çeşitliliği + doldurucu kelime azlığı
+    filler_hits = sum(1 for w in ["um", "uh", "you know", "like"] if w in lower_text)
+    punctuation_diversity = min(1.0, (lower_text.count(",") + lower_text.count(";") + lower_text.count(":")) / max(1, sentence_count))
+    clarity_base = 35.0 + min(35.0, avg_sentence_len * 3.0) + (punctuation_diversity * 20.0)
+    communication_score = max(0.0, min(100.0, clarity_base - (filler_hits * 8.0)))
+
+    # Teknik skoru: genel teknik anahtar kelime yoğunluğu
+    tech_keywords = [
+        "python",
+        "sql",
+        "machine",
+        "learning",
+        "deep",
+        "model",
+        "data",
+        "algorithm",
+        "regression",
+        "classification",
+        "api",
+        "faiss",
+        "transformer",
+        "neural",
+        "pytorch",
+        "tensorflow",
+        "docker",
+    ]
+    tech_hits = sum(1 for kw in tech_keywords if kw in lower_text)
+    technical_score = max(0.0, min(100.0, 25.0 + tech_hits * 8.0))
+
+    # İngilizce seviyesi (A1-C2) - heuristik
+    # Uzun kelime oranı ve cümle uzunluğunu ana sinyal olarak kullanıyoruz.
+    if avg_sentence_len <= 7 and long_word_ratio < 0.05:
+        english_level = "A1"
+    elif long_word_ratio < 0.08:
+        english_level = "A2"
+    elif long_word_ratio < 0.12:
+        english_level = "B1"
+    elif long_word_ratio < 0.17:
+        english_level = "B2"
+    elif long_word_ratio < 0.22:
+        english_level = "C1"
+    else:
+        english_level = "C2"
+
+    # Strengths / Weaknesses (Türkçe)
+    strengths = []
+    if communication_score >= 70:
+        strengths.append("Açık ve akıcı iletişim")
+    if confidence_score >= 65:
+        strengths.append("Güvenli anlatım")
+    if technical_score >= 60:
+        strengths.append("Teknik derinlik")
+    if ("problem" in lower_text) or ("solution" in lower_text) or ("example" in lower_text) or ("sonuç" in lower_text):
+        strengths.append("Problem-çözüm anlatımı")
+
+    weaknesses = []
+    if communication_score < 60:
+        weaknesses.append("İletişimde netlik eksik")
+    if confidence_score < 55:
+        weaknesses.append("Güven ifadesi zayıf")
+    if technical_score < 60:
+        weaknesses.append("Teknik derinlik sınırlı")
+    if uncertainty_hits > 2:
+        weaknesses.append("Belirsizlik belirten ifadeler fazla")
+
+    # Çok kısa transcriptlerde en az bir weakness döndür
+    if not weaknesses:
+        weaknesses = ["Geliştirme alanı sınırlı, ancak daha fazla örnek ile güçlendirilebilir."]
+
+    overall_score = (
+        0.4 * float(communication_score)
+        + 0.3 * float(confidence_score)
+        + 0.3 * float(technical_score)
+    )
+
+    return {
+        "communication_score": round(float(communication_score), 2),
+        "confidence_score": round(float(confidence_score), 2),
+        "technical_score": round(float(technical_score), 2),
+        "english_level": english_level,
+        "strengths": strengths,
+        "weaknesses": weaknesses,
+        "overall_score": round(float(overall_score), 2),
+    }
+
 # Initialize Flask app
+load_dotenv()
 app = Flask(__name__)
-app.secret_key = os.environ.get("FLASK_SECRET_KEY", "dev-secret-key")
+OPENAI_API_KEY = os.getenv("OPENAI_API_KEY")
+app.secret_key = (
+    os.getenv("SECRET_KEY")
+    or os.getenv("FLASK_SECRET_KEY")
+    or "dev-secret-key"
+)
 
 # Directories for uploads and ensuring they exist
 UPLOAD_FOLDER = os.path.join(os.getcwd(), 'static/uploads')
@@ -204,9 +368,7 @@ def jobs():
     try:
         db = db_module.SessionLocal()
         try:
-            # Kullanıcıların görebileceği gerçek iş ilanlarını listele.
-            # CV depolama için oluşturulan Job'ları dışarıda tutuyoruz.
-            jobs_list = db.query(JobModel).filter(~JobModel.title.like("CV - %")).all()
+            jobs_list = db.query(JobModel).all()
         finally:
             db.close()
     except Exception as db_err:
@@ -223,22 +385,12 @@ def candidates_for_job(job_id: int):
     if current_user.role != "employer":
         return render_template("error.html"), 403
 
-    # Basit keyword filtreleme (CV metni + beceriler üzerinden)
-    raw_filter = (request.args.get("q") or "").strip()
-    filter_keywords = []
-    if raw_filter:
-        # Virgül/boşluk ayırıcı olarak kullanıyoruz.
-        parts = raw_filter.replace(",", " ").split()
-        filter_keywords = [p.strip().lower() for p in parts if p.strip()]
-
     # Job yoksa 404 dön
     try:
         db = db_module.SessionLocal()
         try:
             job = db.query(JobModel).filter(JobModel.id == job_id).first()
             if job is None:
-                return render_template("error.html"), 404
-            if getattr(job, "title", "") and job.title.startswith("CV -"):
                 return render_template("error.html"), 404
 
             # Template tarafında session kapandıktan sonra lazy attribute yüklememek için
@@ -255,6 +407,13 @@ def candidates_for_job(job_id: int):
 
             skills = ["Python", "Machine Learning", "SQL", "Deep Learning"]
             ranked_candidates = []
+
+            # Basit anahtar kelime filtreleme (isteğe bağlı)
+            filter_query = (request.args.get("filter") or "").strip()
+            keywords = []
+            if filter_query:
+                normalized = filter_query.lower().replace(",", " ")
+                keywords = [k for k in normalized.split() if k]
 
             # Job skill bilgisini dışarı alalım; tüm adaylar için aynı.
             job_data = JobDescriptionParser(job.description or "").summarize(skills)
@@ -319,13 +478,13 @@ def candidates_for_job(job_id: int):
 
                 final_score = (0.7 * float(cv_score)) + (0.3 * video_score)
 
-                # Filtre uygunsa ekle (resume_text + resume_skills üzerinden)
-                if filter_keywords:
-                    resume_text_l = resume_text.lower()
-                    resume_skills_l = [s.lower() for s in resume_skills] if isinstance(resume_skills, list) else []
+                # Filtre uygula (resume_text + resume_skills üzerinden)
+                if keywords:
+                    resume_text_lower = resume_text.lower()
+                    resume_skills_lower = " ".join(resume_skills).lower()
                     is_match = any(
-                        (k in resume_text_l) or (k in resume_skills_l)
-                        for k in filter_keywords
+                        (kw in resume_text_lower) or (kw in resume_skills_lower)
+                        for kw in keywords
                     )
                     if not is_match:
                         continue
@@ -354,7 +513,159 @@ def candidates_for_job(job_id: int):
         logger.error(f"Candidates ranking failed: {db_err}")
         return render_template("error.html"), 500
 
-    return render_template("candidates.html", job=job_info, candidates=ranked_candidates)
+    return render_template("candidates.html", job=job_info, candidates=ranked_candidates, filter_query=filter_query)
+
+
+@app.route("/job/<int:job_id>/applications", methods=["GET"])
+@login_required
+def job_applications(job_id: int):
+    if current_user.role != "employer":
+        return render_template("error.html"), 403
+
+    try:
+        db = db_module.SessionLocal()
+        try:
+            job = db.query(JobModel).filter(JobModel.id == job_id).first()
+            if job is None:
+                return render_template("error.html"), 404
+
+            applications = (
+                db.query(ApplicationModel, UserModel)
+                .join(UserModel, ApplicationModel.user_id == UserModel.id)
+                .filter(ApplicationModel.job_id == job_id)
+                .all()
+            )
+
+            user_ids = sorted({u.id for _, u in applications})
+            latest_interview_by_user = {}
+            if user_ids:
+                interview_rows = (
+                    db.query(InterviewResultModel)
+                    .filter(InterviewResultModel.user_id.in_(user_ids))
+                    .order_by(InterviewResultModel.user_id.asc(), InterviewResultModel.id.desc())
+                    .all()
+                )
+                for row in interview_rows:
+                    if row.user_id not in latest_interview_by_user:
+                        latest_interview_by_user[row.user_id] = row
+
+            cards = []
+            for app_row, user in applications:
+                cv_score = float(app_row.match_score) if app_row.match_score is not None else 0.0
+
+                latest_interview = latest_interview_by_user.get(user.id)
+                interview_score = (
+                    float(latest_interview.score)
+                    if latest_interview is not None and latest_interview.score is not None
+                    else 0.0
+                )
+
+                overall_score = (
+                    float(app_row.overall_score)
+                    if app_row.overall_score is not None
+                    else (cv_score * 0.6 + interview_score * 0.4)
+                )
+
+                english_level = (
+                    latest_interview.english_level
+                    if latest_interview is not None and latest_interview.english_level
+                    else "—"
+                )
+
+                cards.append(
+                    {
+                        "user_id": user.id,
+                        "name": user.email.split("@")[0] if user.email and "@" in user.email else user.email,
+                        "email": user.email,
+                        "overall_score": overall_score,
+                        "english_level": english_level,
+                    }
+                )
+
+            cards.sort(key=lambda x: x["overall_score"], reverse=True)
+        finally:
+            db.close()
+    except Exception as db_err:
+        logger.error(f"Job applications view failed: {db_err}")
+        return render_template("error.html"), 500
+
+    return render_template("applications.html", job_title=job.title, job_id=job_id, cards=cards)
+
+
+@app.route("/profile/<int:user_id>", methods=["GET"])
+@login_required
+def profile(user_id: int):
+    if current_user.role != "employer":
+        return render_template("error.html"), 403
+
+    try:
+        db = db_module.SessionLocal()
+        try:
+            user = db.query(UserModel).filter(UserModel.id == user_id).first()
+            if user is None:
+                return render_template("error.html"), 404
+
+            cv_job = get_or_create_cv_job(db)
+            latest_cv = (
+                db.query(ApplicationModel)
+                .filter(
+                    ApplicationModel.user_id == user_id,
+                    ApplicationModel.job_id == cv_job.id,
+                )
+                .order_by(ApplicationModel.id.desc())
+                .first()
+            )
+
+            latest_interview = (
+                db.query(InterviewResultModel)
+                .filter(InterviewResultModel.user_id == user_id)
+                .order_by(InterviewResultModel.id.desc())
+                .first()
+            )
+
+            cv_text = latest_cv.resume_text if latest_cv is not None else ""
+            cv_score = latest_cv.match_score if latest_cv is not None else None
+
+            strengths = []
+            weaknesses = []
+            if latest_interview is not None:
+                if latest_interview.strengths:
+                    try:
+                        strengths = json.loads(latest_interview.strengths)
+                    except Exception:
+                        strengths = [str(latest_interview.strengths)]
+                if latest_interview.weaknesses:
+                    try:
+                        weaknesses = json.loads(latest_interview.weaknesses)
+                    except Exception:
+                        weaknesses = [str(latest_interview.weaknesses)]
+
+            interview = {}
+            if latest_interview is not None:
+                interview = {
+                    "transcript": latest_interview.transcript,
+                    "summary": latest_interview.summary,
+                    "overall_score": float(latest_interview.score) if latest_interview.score is not None else 0.0,
+                    "communication_score": float(latest_interview.communication_score) if latest_interview.communication_score is not None else 0.0,
+                    "confidence_score": float(latest_interview.confidence_score) if latest_interview.confidence_score is not None else 0.0,
+                    "technical_score": float(latest_interview.technical_score) if latest_interview.technical_score is not None else 0.0,
+                    "english_level": latest_interview.english_level if latest_interview.english_level else "—",
+                    "strengths": strengths,
+                    "weaknesses": weaknesses,
+                }
+        finally:
+            db.close()
+    except Exception as db_err:
+        logger.error(f"Profile view failed: {db_err}")
+        return render_template("error.html"), 500
+
+    return render_template(
+        "profile.html",
+        user_email=user.email,
+        cv_text=cv_text,
+        cv_score=cv_score,
+        interview=interview,
+    )
 
 
 @app.route("/candidate/<int:user_id>", methods=["GET"])
@@ -426,9 +737,6 @@ def apply_to_job(job_id: int):
             if job is None:
                 flash("İstenen job bulunamadı.")
                 return redirect(url_for("jobs"))
-            if getattr(job, "title", "") and job.title.startswith("CV -"):
-                flash("Bu başvurulabilir bir iş ilanı değil.")
-                return redirect(url_for("jobs"))
 
             # Duplicate application engeli (aynı kullanıcı aynı job'a bir kez).
             existing = (
@@ -443,27 +751,41 @@ def apply_to_job(job_id: int):
                 flash("Bu job için zaten başvuru yapılmış.")
                 return redirect(url_for("jobs"))
 
-            # CV'yi CV depolama kaydından al.
-            cv_job_title = f"CV - {user_id}"
-            cv_job = db.query(JobModel).filter(JobModel.title == cv_job_title).first()
-            cv_application = (
+            # Kullanıcının kayıtlı CV'sini al.
+            cv_job = get_or_create_cv_job(db)
+
+            latest_cv = (
                 db.query(ApplicationModel)
                 .filter(
                     ApplicationModel.user_id == user_id,
                     ApplicationModel.job_id == cv_job.id,
                 )
+                .order_by(ApplicationModel.id.desc())
                 .first()
-            ) if cv_job is not None else None
+            )
 
-            if cv_application is None or not cv_application.resume_text:
+            if latest_cv is None or not latest_cv.resume_text:
                 flash("Lütfen önce CV yükleyin")
                 return redirect(url_for("jobs"))
+
+            cv_score = float(latest_cv.match_score) if latest_cv.match_score is not None else 0.0
+
+            latest_interview = (
+                db.query(InterviewResultModel)
+                .filter(InterviewResultModel.user_id == user_id)
+                .order_by(InterviewResultModel.id.desc())
+                .first()
+            )
+            interview_score = float(latest_interview.score) if latest_interview is not None and latest_interview.score is not None else 0.0
+            overall_score = (cv_score * 0.6) + (interview_score * 0.4)
 
             new_row = ApplicationModel(
                 user_id=user_id,
                 job_id=job_id,
-                resume_text=cv_application.resume_text,
-                match_score=None,
+                resume_text=latest_cv.resume_text,
+                match_score=cv_score,
+                interview_score=interview_score,
+                overall_score=overall_score,
             )
             db.add(new_row)
             db.commit()
@@ -532,8 +854,8 @@ def analyze_resume_job():
         match_score = ResumeJobMatcher(resume_data, job_data).calculate_total_match_score()
         logger.info(f"Match score: {match_score}")
 
-        # Login olmuş kullanıcıysa CV'yi veritabanına kaydet (CV ayrı tutulur).
-        # Mevcut analiz mantığını bozmaz; DB kaydı başarısız olsa bile response dönmeye devam eder.
+        # Login olmuş kullanıcıysa CV'yi bağımsız bir kayda kaydet.
+        # Analiz mantığını bozmaz; sadece DB kaydı ekler.
         if current_user.is_authenticated:
             total_match_score = None
             if isinstance(match_score, dict):
@@ -544,14 +866,7 @@ def analyze_resume_job():
                 try:
                     user_id = int(current_user.get_id())
 
-                    # CV'yi her kullanıcı için tek bir "CV job'u" altında saklıyoruz.
-                    # Böylece aynı kullanıcı tekrar CV yüklediğinde Application kaydı güncellenir.
-                    cv_job_title = f"CV - {user_id}"
-                    cv_job = db.query(JobModel).filter(JobModel.title == cv_job_title).first()
-                    if cv_job is None:
-                        cv_job = JobModel(title=cv_job_title, description="CV depolama")
-                        db.add(cv_job)
-                        db.flush()  # job.id'yi almak için
+                    cv_job = get_or_create_cv_job(db)
 
                     existing_cv = (
                         db.query(ApplicationModel)
@@ -559,10 +874,22 @@ def analyze_resume_job():
                             ApplicationModel.user_id == user_id,
                             ApplicationModel.job_id == cv_job.id,
                         )
-                        .all()
+                        .order_by(ApplicationModel.id.desc())
+                        .first()
                     )
 
-                    if not existing_cv:
+                    if existing_cv is not None:
+                        existing_cv.resume_text = resume_text
+                        existing_cv.match_score = total_match_score
+
+                        # Aşağıdaki satır, kullanıcı CV'si tekrar yüklenince oluşabilecek
+                        # eski CV kayıtlarını temizler (duplicate engeli).
+                        db.query(ApplicationModel).filter(
+                            ApplicationModel.user_id == user_id,
+                            ApplicationModel.job_id == cv_job.id,
+                            ApplicationModel.id != existing_cv.id,
+                        ).delete(synchronize_session=False)
+                    else:
                         application = ApplicationModel(
                             user_id=user_id,
                             job_id=cv_job.id,
@@ -570,20 +897,13 @@ def analyze_resume_job():
                             match_score=total_match_score,
                         )
                         db.add(application)
-                    else:
-                        # İlk kaydı güncelle, varsa diğerlerini temizle.
-                        existing_cv[0].resume_text = resume_text
-                        existing_cv[0].match_score = total_match_score
-                        for extra_app in existing_cv[1:]:
-                            db.delete(extra_app)
 
                     db.commit()
                     flash("CV başarıyla kaydedildi")
-                    logger.info("CV saved/updated in database.")
                 finally:
                     db.close()
             except Exception as db_err:
-                logger.error(f"DB save failed (ignored): {db_err}")
+                logger.error(f"CV save failed (ignored): {db_err}")
 
         return render_template('match_result.html', match_score=match_score)
 
@@ -615,41 +935,40 @@ def analyze_video():
             video_processor = VideoProcessor()
             response = video_processor.process_video(temp_video)
 
+            # Interview çıktısını işveren için daha açıklanabilir hale getiriyoruz.
+            enriched = {}
+            transcript = ""
+            summary = ""
+            if isinstance(response, dict):
+                transcript = response.get("transcript") or ""
+                summary = response.get("summary") or ""
+                enriched = enrich_interview(transcript)
+                response.update(enriched)
+
             # Login olmuş kullanıcı varsa interview analiz sonucunu veritabanına kaydet.
-            # Mevcut analiz mantığını değiştirmiyoruz; sadece saklıyoruz.
+            # Analiz modülleri dokunulmaz; sadece route katmanında ekstra alanlar kaydedilir.
             if current_user.is_authenticated:
                 try:
-                    transcript = ""
-                    summary = ""
-                    traits = None
-                    score = None
-
-                    if isinstance(response, dict):
-                        transcript = response.get("transcript") or ""
-                        summary = response.get("summary") or ""
-                        traits = response.get("traits")
-
-                        # Basit bir score: trait sayısı + summary uzunluğuna göre normalize.
-                        trait_bonus = 0
-                        if isinstance(traits, dict):
-                            trait_bonus = min(60, len(traits) * 20)
-
-                        summary_bonus = min(40, int(len(summary) / 200) * 10)
-                        score = float(trait_bonus + summary_bonus)
-
                     db = db_module.SessionLocal()
                     try:
                         user_id = int(current_user.get_id())
+                        score = float(enriched.get("overall_score")) if enriched else None
 
                         interview_row = InterviewResultModel(
                             user_id=user_id,
                             transcript=transcript,
                             summary=summary,
                             score=score,
+                            communication_score=enriched.get("communication_score"),
+                            confidence_score=enriched.get("confidence_score"),
+                            technical_score=enriched.get("technical_score"),
+                            english_level=enriched.get("english_level"),
+                            strengths=json.dumps(enriched.get("strengths", []), ensure_ascii=False),
+                            weaknesses=json.dumps(enriched.get("weaknesses", []), ensure_ascii=False),
                         )
                         db.add(interview_row)
                         db.commit()
-                        logger.info("InterviewResult saved to database.")
+                        logger.info("InterviewResult saved to database (enriched).")
                     finally:
                         db.close()
                 except Exception as db_err:
